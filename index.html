@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Age Calculator</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#ffffff; --ink:#1e293b; --muted:#64748b;
+    --accent:#2563eb; --accent2:#7c3aed; --ok:#16a34a; --err:#dc2626; --line:#e2e8f0;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:24px; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(135deg,var(--bg),#1e3a8a 55%,var(--accent2)); color:var(--ink);
+  }
+  .card{background:var(--card); width:100%; max-width:520px; border-radius:20px;
+    box-shadow:0 24px 60px rgba(0,0,0,.35); padding:32px 28px 26px;}
+  h1{margin:0 0 4px; font-size:28px; letter-spacing:-.02em}
+  .sub{margin:0 0 24px; color:var(--muted); font-size:14px}
+  label{display:block; font-size:13px; font-weight:600; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.06em; margin:18px 0 8px}
+  input[type="date"]{
+    width:100%; padding:13px 14px; font-size:16px; border:1.5px solid var(--line);
+    border-radius:12px; outline:none; transition:border-color .15s;
+  }
+  input[type="date"]:focus{border-color:var(--accent)}
+  .row{display:flex; gap:12px}
+  .row>div{flex:1}
+  button{
+    width:100%; margin-top:22px; padding:14px; font-size:16px; font-weight:700; color:#fff;
+    background:linear-gradient(90deg,var(--accent),var(--accent2)); border:0; border-radius:12px;
+    cursor:pointer; transition:transform .1s, opacity .15s;
+  }
+  button:hover{opacity:.92} button:active{transform:scale(.99)}
+  .error{display:none; margin-top:16px; padding:12px 14px; border-radius:12px;
+    background:#fef2f2; color:var(--err); font-size:14px; border:1px solid #fecaca}
+  .result{display:none; margin-top:24px}
+  .big{display:flex; gap:10px; text-align:center}
+  .big .unit{flex:1; background:#f8fafc; border:1px solid var(--line); border-radius:14px; padding:16px 6px}
+  .big .n{display:block; font-size:34px; font-weight:800; line-height:1;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent}
+  .big .l{display:block; margin-top:6px; font-size:12px; font-weight:600;
+    color:var(--muted); text-transform:uppercase; letter-spacing:.08em}
+  .sentence{text-align:center; font-size:16px; margin:18px 0 4px}
+  table{width:100%; border-collapse:collapse; margin-top:16px; font-size:14px}
+  td{padding:9px 4px; border-top:1px solid var(--line)}
+  td:first-child{color:var(--muted)} td:last-child{text-align:right; font-weight:600}
+  .note{margin-top:18px; font-size:12px; color:var(--muted); line-height:1.5}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>🎂 Age Calculator</h1>
+  <p class="sub">Exact age in years, months and days — leap years handled.</p>
+
+  <label for="dob">Date of birth</label>
+  <input type="date" id="dob" max="">
+
+  <div class="row">
+    <div>
+      <label for="asof">Calculate as of</label>
+      <input type="date" id="asof">
+    </div>
+  </div>
+
+  <button id="calc" type="button">Calculate age</button>
+  <div class="error" id="error" role="alert"></div>
+
+  <section class="result" id="result">
+    <div class="big">
+      <div class="unit"><span class="n" id="y">–</span><span class="l">Years</span></div>
+      <div class="unit"><span class="n" id="m">–</span><span class="l">Months</span></div>
+      <div class="unit"><span class="n" id="d">–</span><span class="l">Days</span></div>
+    </div>
+    <p class="sentence" id="sentence"></p>
+    <table>
+      <tr><td>Born on</td><td id="bornOn"></td></tr>
+      <tr><td>Total months</td><td id="tMonths"></td></tr>
+      <tr><td>Total weeks + days</td><td id="tWeeks"></td></tr>
+      <tr><td>Total days lived</td><td id="tDays"></td></tr>
+      <tr><td>Total hours</td><td id="tHours"></td></tr>
+      <tr><td>Next birthday</td><td id="nextBday"></td></tr>
+    </table>
+  </section>
+
+  <p class="note">Validation: future birth dates and invalid calendar dates
+  (e.g. 29 Feb in a non-leap year) are rejected. Feb&nbsp;29 birthdays fall on
+  Feb&nbsp;28 in non-leap years.</p>
+</main>
+
+<script>
+"use strict";
+// Same clamped calendar arithmetic as the Python CLI (age_calculator.py),
+// so both interfaces always agree.
+
+function parseISO(s){
+  if(!s) return null;
+  const [y,m,d] = s.split("-").map(Number);
+  const dt = new Date(y, m-1, d);
+  // Reject overflow (e.g. Feb 30 rolling into March).
+  if(dt.getFullYear()!==y || dt.getMonth()!==m-1 || dt.getDate()!==d) return null;
+  return dt;
+}
+function iso(dt){
+  const p = n => String(n).padStart(2,"0");
+  return `${dt.getFullYear()}-${p(dt.getMonth()+1)}-${p(dt.getDate())}`;
+}
+function addMonths(d, months){
+  const idx = d.getFullYear()*12 + d.getMonth() + months;
+  const y = Math.floor(idx/12), m = idx % 12;
+  const last = new Date(y, m+1, 0).getDate();
+  return new Date(y, m, Math.min(d.getDate(), last));
+}
+function addYears(d, years){ return addMonths(d, years*12); }
+function fmt(dt){
+  return dt.toLocaleDateString(undefined,{weekday:"long", year:"numeric",
+    month:"long", day:"numeric"});
+}
+
+const $ = id => document.getElementById(id);
+const dobEl = $("dob"), asofEl = $("asof");
+const today = new Date(); today.setHours(0,0,0,0);
+dobEl.max = iso(today);
+asofEl.value = iso(today);
+
+function calculate(){
+  const err = $("error"), res = $("result");
+  err.style.display = "none"; res.style.display = "none";
+
+  const birth = parseISO(dobEl.value);
+  const on = parseISO(asofEl.value) || today;
+
+  if(!dobEl.value || !birth){
+    err.textContent = "Please enter a valid date of birth.";
+    err.style.display = "block"; return;
+  }
+  if(birth > on){
+    err.textContent = `Date of birth (${iso(birth)}) is in the future relative to the reference date (${iso(on)}). Please pick an earlier date.`;
+    err.style.display = "block"; return;
+  }
+
+  let years = on.getFullYear() - birth.getFullYear();
+  while(years > 0 && addYears(birth, years) > on) years--;
+  const afterYears = addYears(birth, years);
+
+  let months = 0;
+  while(months < 11 && addMonths(afterYears, months+1) <= on) months++;
+  const afterMonths = addMonths(afterYears, months);
+
+  const days = Math.round((on - afterMonths) / 86400000);
+  const totalDays = Math.round((on - birth) / 86400000);
+  const totalMonths = years*12 + months;
+
+  let next = addYears(birth, on.getFullYear() - birth.getFullYear());
+  if(next < on) next = addYears(birth, on.getFullYear() - birth.getFullYear() + 1);
+  const toNext = Math.round((next - on) / 86400000);
+
+  $("y").textContent = years; $("m").textContent = months; $("d").textContent = days;
+  $("sentence").textContent =
+    `You are ${years} year${years===1?"":"s"}, ${months} month${months===1?"":"s"} and ${days} day${days===1?"":"s"} old.`;
+  $("bornOn").textContent = fmt(birth);
+  $("tMonths").textContent = totalMonths.toLocaleString();
+  $("tWeeks").textContent =
+    `${Math.floor(totalDays/7).toLocaleString()} weeks, ${totalDays%7} days`;
+  $("tDays").textContent = totalDays.toLocaleString();
+  $("tHours").textContent = (totalDays*24).toLocaleString();
+  $("nextBday").textContent =
+    `${next.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"})}` +
+    (toNext===0 ? " (today!)" : ` (in ${toNext} day${toNext===1?"":"s"})`);
+  res.style.display = "block";
+}
+
+$("calc").addEventListener("click", calculate);
+[dobEl, asofEl].forEach(el => el.addEventListener("change", () => {
+  if(dobEl.value) calculate();
+}));
+</script>
+<script>window.__CF$cv$params={r:'a72748a6fc69da4f',t:'MTc5ODY5OTEzMg==',u:'01a2cad2a6bc746a86ed9c7ba98405c5',ut:'CjHu6lLv-npSt1QI5e1FFiC45URos4OCbPks79hQ2gss830frAGVTi70H4j1IfRB9mesZ4eSawlkUp7QEAeGvLPDHWVMFBvYAj8z22izt45V5gtuROISroxanaCavbg24pW85nARfgpnlclMK4qUExB1pE3XuZD29l2gxkdPdrH9spKgyh0KI55FBft0dATOHA',i:60};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a72748a6fc69da4f',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script></body>
+</html>
